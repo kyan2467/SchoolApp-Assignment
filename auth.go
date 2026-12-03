@@ -10,28 +10,24 @@ import (
 	"time"
 )
 
-// Session is what we remember about a logged-in user (kept on the server).
 type Session struct {
 	UserID   int
 	Username string
 	Role     string
-	CSRF     string    // secret that every state-changing request must send back
-	Expires  time.Time // idle timeout: pushed forward on every request
+	CSRF     string
+	Expires  time.Time
 }
 
 func (s Session) IsAdmin() bool { return s.Role == "admin" }
 
 const cookieName = "session_id"
 
-// A session that is not used for this long is forgotten.
 var sessionTTL = 30 * time.Minute
-
-// Set SECURE_COOKIES=1 when the site runs behind HTTPS.
 var secureCookies = os.Getenv("SECURE_COOKIES") == "1"
 
 var (
-	sessions   = map[string]Session{} // token -> session data
-	sessionsMu sync.RWMutex           // maps are not safe for concurrent use
+	sessions   = map[string]Session{}
+	sessionsMu sync.RWMutex
 )
 
 func newToken() string {
@@ -40,8 +36,6 @@ func newToken() string {
 	return hex.EncodeToString(b)
 }
 
-// startSession creates a brand-new token on every login. Never reusing a
-// token the browser already had prevents "session fixation" attacks.
 func startSession(w http.ResponseWriter, s Session) Session {
 	token := newToken()
 	s.CSRF = newToken()
@@ -55,9 +49,9 @@ func startSession(w http.ResponseWriter, s Session) Session {
 		Name:     cookieName,
 		Value:    token,
 		Path:     "/",
-		HttpOnly: true,                  // JavaScript cannot read this cookie
+		HttpOnly: true,
 		Secure:   secureCookies,
-		SameSite: http.SameSiteLaxMode, // basic protection against CSRF
+		SameSite: http.SameSiteLaxMode,
 	})
 	return s
 }
@@ -67,7 +61,7 @@ func currentSession(r *http.Request) (Session, bool) {
 	if err != nil {
 		return Session{}, false
 	}
-	sessionsMu.Lock() // a write lock: we may delete or extend the session
+	sessionsMu.Lock()
 	defer sessionsMu.Unlock()
 	s, ok := sessions[c.Value]
 	if !ok {
@@ -77,12 +71,11 @@ func currentSession(r *http.Request) (Session, bool) {
 		delete(sessions, c.Value)
 		return Session{}, false
 	}
-	s.Expires = time.Now().Add(sessionTTL) // activity keeps the session alive
+	s.Expires = time.Now().Add(sessionTTL)
 	sessions[c.Value] = s
 	return s, true
 }
 
-// cleanupSessions removes expired sessions that nobody came back for.
 func cleanupSessions() {
 	for range time.Tick(time.Minute) {
 		now := time.Now()
@@ -102,17 +95,11 @@ func endSession(w http.ResponseWriter, r *http.Request) {
 		delete(sessions, c.Value)
 		sessionsMu.Unlock()
 	}
-	// Ask the browser to delete the cookie as well.
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1})
 }
 
-// ---------- Middleware (the "auth guard") ----------
-
-// A protected handler receives the session as a third argument.
 type protectedHandler func(w http.ResponseWriter, r *http.Request, s Session)
 
-// csrfOK: reading is always fine; anything that changes data must carry the
-// session's secret token, in a header (API) or a hidden form field (HTML).
 func csrfOK(r *http.Request, s Session) bool {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
@@ -125,8 +112,6 @@ func csrfOK(r *http.Request, s Session) bool {
 	return subtle.ConstantTimeCompare([]byte(token), []byte(s.CSRF)) == 1
 }
 
-// requireLogin: not logged in -> redirect to /login. A POST without the
-// right CSRF token is refused.
 func requireLogin(next protectedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s, ok := currentSession(r)
@@ -142,7 +127,6 @@ func requireLogin(next protectedHandler) http.HandlerFunc {
 	}
 }
 
-// requireAdmin: logged in AND role = admin, otherwise 403.
 func requireAdmin(next protectedHandler) http.HandlerFunc {
 	return requireLogin(func(w http.ResponseWriter, r *http.Request, s Session) {
 		if !s.IsAdmin() {

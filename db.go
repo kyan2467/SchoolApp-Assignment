@@ -23,9 +23,6 @@ func connectDB() {
 	}
 }
 
-// mysqlErrNo returns the MySQL error number inside err (0 if there is none).
-// 1062 = duplicate value in a UNIQUE column
-// 1452 = FOREIGN KEY check failed (the parent row does not exist)
 func mysqlErrNo(err error) uint16 {
 	var me *mysql.MySQLError
 	if errors.As(err, &me) {

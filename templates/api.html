@@ -56,10 +56,8 @@
   </div>
 
   <script>
-    // The token the server gave this session. Every write must send it back.
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
 
-    // One helper for every API call.
     async function api(method, url, body) {
       const res = await fetch(url, {
         method: method,
@@ -73,13 +71,13 @@
 
     function show(text, ok) {
       const box = document.getElementById("message");
-      box.textContent = text;                          // textContent, never innerHTML
+      box.textContent = text;
       box.className = "alert " + (ok ? "alert-success" : "alert-danger");
     }
 
     function cell(tr, text) {
       const td = document.createElement("td");
-      td.textContent = text;                           // safe even if the name contains <script>
+      td.textContent = text;
       tr.appendChild(td);
     }
 

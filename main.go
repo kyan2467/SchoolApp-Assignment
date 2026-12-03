@@ -19,22 +19,18 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	// Public pages
 	mux.HandleFunc("/login", loginHandler)
 	mux.HandleFunc("/logout", logoutHandler)
 	mux.HandleFunc("POST /api/login", apiLoginHandler)
 
-	// Any logged-in user
 	mux.HandleFunc("GET /{$}", requireLogin(indexHandler))
 	mux.HandleFunc("/create", requireLogin(createHandler))
 	mux.HandleFunc("/edit", requireLogin(editHandler))
 	mux.HandleFunc("GET /api-demo", requireLogin(apiDemoHandler))
 
-	// Admins only
-	mux.HandleFunc("POST /delete", requireAdmin(deleteHandler)) // POST only
+	mux.HandleFunc("POST /delete", requireAdmin(deleteHandler))
 	mux.HandleFunc("/users", requireAdmin(usersHandler))
 
-	// JSON API (answers 401/403 as JSON instead of redirecting)
 	mux.HandleFunc("GET /api/me", apiRequireLogin(apiMeHandler))
 	mux.HandleFunc("POST /api/logout", apiRequireLogin(apiLogoutHandler))
 	mux.HandleFunc("GET /api/majors", apiRequireLogin(apiListMajors))
@@ -47,7 +43,7 @@ func main() {
 	srv := &http.Server{
 		Addr:              ":8080",
 		Handler:           securityHeaders(limitBody(mux)),
-		ReadHeaderTimeout: 5 * time.Second, // slow clients cannot hold a connection open forever
+		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       60 * time.Second,

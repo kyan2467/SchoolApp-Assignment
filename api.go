@@ -9,13 +9,12 @@ import (
 	"strconv"
 )
 
-// StudentJSON is the shape of a student in the API, for both responses and requests.
 type StudentJSON struct {
 	ID      int    `json:"id"`
 	NIM     string `json:"nim"`
 	Name    string `json:"name"`
 	MajorID int    `json:"major_id"`
-	Major   string `json:"major"` // filled by the JOIN, ignored on input
+	Major   string `json:"major"`
 }
 
 type MajorJSON struct {
@@ -27,10 +26,8 @@ type MeJSON struct {
 	ID        int    `json:"id"`
 	Username  string `json:"username"`
 	Role      string `json:"role"`
-	CSRFToken string `json:"csrf_token"` // API clients send this back in X-CSRF-Token
+	CSRFToken string `json:"csrf_token"`
 }
-
-// ---------- JSON helpers ----------
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -42,15 +39,13 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-// readJSON decodes the request body into dst. It writes the error response
-// itself and returns false when the body is unusable.
 func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields() // a typo such as "nmae" is an error, not silently ignored
+	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			writeError(w, http.StatusRequestEntityTooLarge, "Request body is too large.") // 413
+			writeError(w, http.StatusRequestEntityTooLarge, "Request body is too large.")
 			return false
 		}
 		writeError(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
@@ -59,19 +54,16 @@ func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	return true
 }
 
-// pathID reads the {id} part of the URL, for example /api/students/5.
 func pathID(r *http.Request) (int, bool) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 	return id, err == nil && id > 0
 }
 
-// ---------- Guards: like requireLogin, but they answer in JSON ----------
-
 func apiRequireLogin(next protectedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s, ok := currentSession(r)
 		if !ok {
-			writeError(w, http.StatusUnauthorized, "Login required.") // 401: who are you?
+			writeError(w, http.StatusUnauthorized, "Login required.")
 			return
 		}
 		if !csrfOK(r, s) {
@@ -85,14 +77,12 @@ func apiRequireLogin(next protectedHandler) http.HandlerFunc {
 func apiRequireAdmin(next protectedHandler) http.HandlerFunc {
 	return apiRequireLogin(func(w http.ResponseWriter, r *http.Request, s Session) {
 		if !s.IsAdmin() {
-			writeError(w, http.StatusForbidden, "Admins only.") // 403: known, but not allowed
+			writeError(w, http.StatusForbidden, "Admins only.")
 			return
 		}
 		next(w, r, s)
 	})
 }
-
-// ---------- Login ----------
 
 func apiLoginHandler(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
@@ -138,8 +128,6 @@ func apiLogoutHandler(w http.ResponseWriter, r *http.Request, s Session) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ---------- Read ----------
-
 const studentSelect = `
 	SELECT s.id, s.nim, s.name, s.major_id, m.name
 	FROM students s
@@ -154,7 +142,7 @@ func apiListStudents(w http.ResponseWriter, r *http.Request, s Session) {
 	}
 	defer rows.Close()
 
-	list := []StudentJSON{} // not "var list []StudentJSON": that would encode as null
+	list := []StudentJSON{}
 	for rows.Next() {
 		var st StudentJSON
 		if err := rows.Scan(&st.ID, &st.NIM, &st.Name, &st.MajorID, &st.Major); err != nil {
@@ -193,7 +181,7 @@ func apiGetStudent(w http.ResponseWriter, r *http.Request, s Session) {
 }
 
 func apiListMajors(w http.ResponseWriter, r *http.Request, s Session) {
-	majors, err := listMajors() // the helper we wrote in Session 12
+	majors, err := listMajors()
 	if err != nil {
 		log.Println(err)
 		writeError(w, http.StatusInternalServerError, "Server error.")
@@ -206,9 +194,6 @@ func apiListMajors(w http.ResponseWriter, r *http.Request, s Session) {
 	writeJSON(w, http.StatusOK, list)
 }
 
-// ---------- Write ----------
-
-// validateInput reuses the validation from the HTML form.
 func validateInput(in StudentJSON) string {
 	return validateStudent(StudentForm{NIM: in.NIM, Name: in.Name, MajorID: in.MajorID})
 }
@@ -219,7 +204,7 @@ func apiCreateStudent(w http.ResponseWriter, r *http.Request, s Session) {
 		return
 	}
 	if msg := validateInput(in); msg != "" {
-		writeError(w, http.StatusUnprocessableEntity, msg) // 422: valid JSON, invalid data
+		writeError(w, http.StatusUnprocessableEntity, msg)
 		return
 	}
 	res, err := db.Exec("INSERT INTO students (nim, name, major_id) VALUES (?, ?, ?)",
@@ -235,7 +220,7 @@ func apiCreateStudent(w http.ResponseWriter, r *http.Request, s Session) {
 	id, _ := res.LastInsertId()
 	created, _ := getStudent(int(id))
 	w.Header().Set("Location", "/api/students/"+strconv.Itoa(int(id)))
-	writeJSON(w, http.StatusCreated, created) // 201 + the new record
+	writeJSON(w, http.StatusCreated, created)
 }
 
 func apiUpdateStudent(w http.ResponseWriter, r *http.Request, s Session) {
@@ -290,10 +275,8 @@ func apiDeleteStudent(w http.ResponseWriter, r *http.Request, s Session) {
 		writeError(w, http.StatusNotFound, "Student not found.")
 		return
 	}
-	w.WriteHeader(http.StatusNoContent) // 204: done, nothing to send back
+	w.WriteHeader(http.StatusNoContent)
 }
-
-// ---------- The demo page ----------
 
 type APIPage struct {
 	User Session

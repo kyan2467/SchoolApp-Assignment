@@ -35,11 +35,10 @@ func usersHandler(w http.ResponseWriter, r *http.Request, s Session) {
 		case len(password) < 6:
 			page.Message = "Password must be at least 6 characters."
 		case role != "admin" && role != "staff":
-			// The dropdown can be edited in DevTools, so the server must check.
 			page.Message = "Invalid role."
 		default:
 			hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-			if err != nil { // bcrypt refuses passwords longer than 72 bytes
+			if err != nil {
 				page.Message = "Password is too long."
 				break
 			}
@@ -49,7 +48,7 @@ func usersHandler(w http.ResponseWriter, r *http.Request, s Session) {
 			switch {
 			case err == nil:
 				page.Message, page.Success = "User added successfully.", true
-			case mysqlErrNo(err) == 1062: // duplicate value in a UNIQUE column
+			case mysqlErrNo(err) == 1062:
 				page.Message = "Username is already taken."
 			default:
 				log.Println(err)
